@@ -6,7 +6,8 @@ size is one to four thousand and ninety six kilobytes and the finding is
 ``clear`` or ``flagged``.
 
 An object is taken whole or refused under the first rule it broke; a refused
-object never reaches the table.
+object never reaches the table.  The five refusal codes are, in order:
+``bad_shape``, ``bad_bucket``, ``bad_media``, ``bad_size`` and ``bad_verdict``.
 """
 
 from __future__ import annotations
@@ -30,6 +31,9 @@ def read(lines, tally=None):
 
     for line in lines:
         tally.charge(1)
+        if not isinstance(line, str):
+            refuse("bad_shape")
+            continue
         parts = line.strip().split(":")
         if len(parts) != 4:
             refuse("bad_shape")
@@ -37,6 +41,9 @@ def read(lines, tally=None):
         subject, item, metric_text, verdict = parts
         if not _SUBJECT.match(subject):
             refuse("bad_bucket")
+            continue
+        if not _ITEM.match(item):
+            refuse("bad_media")
             continue
         if not metric_text.isdigit():
             refuse("bad_size")

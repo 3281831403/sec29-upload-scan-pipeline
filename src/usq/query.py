@@ -2,12 +2,14 @@
 
 A question names a bucket, a floor on flagged objects and a cap on rows.
 Screening is strict: exactly those three keys, a bucket shaped like a name, a
-floor inside the documented span and a cap inside its own.  A refused question
-moves nothing.
+floor inside the documented span (zero to eight) and a cap inside its own (one
+to twelve).  Booleans are not numbers.  A refused question moves nothing.
 
 Only flagged objects count.  The flags column counts them per media type, the
 largest column is the biggest object among them, types below the floor are
-dropped, and the rest come out by flags, then by size, then by name.
+dropped, and the rest come out by flags, then by size, then by name before the
+cap is applied.  A type with no flagged object never appears, even at floor
+zero.
 """
 
 from __future__ import annotations
@@ -18,25 +20,39 @@ from . import Tally
 
 _SUBJECT = re.compile(r"^bkt-[a-z]{3,8}$")
 
+_SPEC_KEYS = frozenset(("bucket", "min_flags", "take"))
+_FLOOR_MAX = 8
+_TAKE_MIN, _TAKE_MAX = 1, 12
+
 
 def valid(spec):
     """Return ``(ok, reason)`` for a question."""
     if not isinstance(spec, dict):
         return False, "spec_shape"
-    if not set(spec) >= {"bucket"}:
+    if set(spec) != _SPEC_KEYS:
         return False, "spec_keys"
     subject = spec["bucket"]
     if not isinstance(subject, str) or not _SUBJECT.match(subject):
         return False, "spec_bucket"
+    floor = spec["min_flags"]
+    if isinstance(floor, bool) or not isinstance(floor, int):
+        return False, "spec_floor"
+    if floor < 0 or floor > _FLOOR_MAX:
+        return False, "spec_floor"
+    take = spec["take"]
+    if isinstance(take, bool) or not isinstance(take, int):
+        return False, "spec_take"
+    if take < _TAKE_MIN or take > _TAKE_MAX:
+        return False, "spec_take"
     return True, ""
 
 
 def run(index, memo, spec, tally=None):
     """Assemble the rows for an already screened question."""
     tally = Tally() if tally is None else tally
-    subject = spec.get("bucket", "")
-    floor = spec.get("min_flags", 0)
-    take = spec.get("take", 0)
+    subject = spec["bucket"]
+    floor = spec["min_flags"]
+    take = spec["take"]
     key = (subject, floor, take)
     ready = memo.take(key)
     if ready is not None:
@@ -50,13 +66,15 @@ def run(index, memo, spec, tally=None):
         for rid in ids:
             tally.charge(1)
             record = by_id[rid]
+            if record["verdict"] != "flagged":
+                continue
             count += 1
             if record["size_kb"] > peak:
                 peak = record["size_kb"]
-        if count < floor:
+        if count < floor or count == 0:
             continue
         rows.append({"kind": item, "flags": count, "largest": peak})
+    rows.sort(key=lambda row: (-row["flags"], -row["largest"], row["kind"]))
     rows = rows[:take]
-    rows.sort(key=lambda row: row["kind"])
     memo.hold(key, rows)
     return rows

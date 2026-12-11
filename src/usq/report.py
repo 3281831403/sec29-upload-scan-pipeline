@@ -1,8 +1,9 @@
 """Batch summary.
 
 Eleven fixed keys in the finished form: what was taken, what was refused and
-why, how many buckets the batch covers, the two store counters, the busiest
-buckets and a version.  The text form is the same document with sorted keys.
+why, how many records and buckets the batch covers, the two request counters,
+the two store counters, the busiest buckets and a version.  The text form is
+the same document with sorted keys, so a batch renders the same bytes twice.
 """
 
 from __future__ import annotations
@@ -32,14 +33,14 @@ def build(state):
         "records": int(stats.get("accepted", 0)),
         "buckets": len(index["keys"]),
         "requests": int(stats.get("requests", 0)),
-        "elapsed_ms": round(__import__("time").time() % 1000.0, 6),
+        "served": int(stats.get("served", 0)),
         "memo_hits": int(store["hits"]),
         "memo_misses": int(store["misses"]),
-        "top_buckets": _busiest(index),
+        "top_buckets": list(_busiest(index)),
         "version": "1",
     }
 
 
 def render(report):
-    """Render a summary as text."""
+    """Render a summary as deterministic text."""
     return json.dumps(report, indent=1, sort_keys=True)

@@ -22,7 +22,7 @@ __all__ = ["Tally", "FINDINGS", "__version__"]
 
 __version__ = "1"
 
-FINDINGS = (("clear", "flagged"))
+FINDINGS = ("clear", "flagged")
 
 
 class Tally:
